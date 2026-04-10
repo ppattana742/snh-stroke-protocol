@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SNH Stroke Protocol Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Tahoma&display=swap" rel="stylesheet">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; font-family: Tahoma, "Segoe UI", sans-serif; background: #F7F8FA; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+
+// ─── SHARED ROLE DATA ───
+const ROLES = {
+  neuro_resident: {
+    label: "Neuro/Med Resident",
+    labelTh: "แพทย์ประจำบ้าน/แพทย์ใช้ทุน อายุรศาสตร์",
+    color: "#C62828",
+    bg: "#FFEBEE",
+    responsibilities: [
+      { step: "Suspect LVO (INR Code)", items: [
+        "ประเมินผู้ป่วย acute stroke ที่ห้อง Resus",
+        "Onset ≤ 24 ชม. และ NIHSS ≥ 6",
+        "ใช้ VAN Checklist: Vision Loss, Aphasia, Neglect",
+        "รายงาน Staff Neuro Med",
+      ]},
+      { step: "Activate INR Code", items: [
+        "โทรแจ้ง INR Staff",
+        "โทรแจ้ง Anesthesia Staff/Resident",
+        "โทรแจ้ง X-ray Resident",
+        "Advice ญาติ informed consent: IV rtPA, MT, GA, contrast media",
+      ]},
+      { step: "Imaging (INR)", items: [
+        "Notify INR Staff พร้อมส่งภาพทาง LINE หรือแจ้งให้ review ทาง PACS",
+      ]},
+      { step: "SET CASE MT", items: [
+        "โทร Set เคสกับแพทย์วิสัญญีเวร",
+        "Set เคสเข้าระบบ HO",
+        "เป็นผู้ยกเลิก INR code เมื่อสิ้นสุดกระบวนการ",
+      ]},
+      { step: "MRI Stroke Protocol", items: [
+        "ประเมิน MRI criteria",
+        "Notify X-ray Resident → activate MRI stroke protocol",
+        "If suspect LVO → Activate INR Code",
+        "ประเมิน MRI contraindication ตามใบ checklist",
+        "Stand by ที่ห้อง MRI ระหว่าง scan",
+        "หลัง MRI: พิจารณา IV rtPA หรือ INR code",
+      ]},
+    ],
+  },
+  inr_staff: {
+    label: "INR Staff",
+    labelTh: "แพทย์ Neuro Intervention",
+    color: "#1565C0",
+    bg: "#E3F2FD",
+    contacts: [
+      "อ.นพ.วรานนท์ 081-920-4450",
+      "อ.นพ.ภูมิธรรม 089-710-8405",
+      "อ.นพ.พิพัฒน์ 086-876-9921",
+    ],
+    responsibilities: [
+      { step: "After INR Code Activated", items: [
+        "Activate INR team ใน LINE group",
+        "แจ้ง Imaging Modality ใน LINE group",
+      ]},
+      { step: "Review Imaging", items: [
+        "Review CT/CTA/CTP หรือ MRI/MRA/MRP ทาง PACS หรือรับภาพทาง LINE",
+        "ตัดสินใจ Go / No-Go สำหรับ Mechanical Thrombectomy",
+      ]},
+      { step: "Communicate Decision", items: [
+        "แจ้ง Neuro/Med Resident และทีม INR ทาง LINE: OFF INR Code หรือ Go on MT",
+      ]},
+      { step: "Procedure", items: [
+        "ทำหัตถการ MT ที่ห้อง Cardio Cath-Lab",
+        "ใช้ Single-plane system",
+        "สั่งการทีมระหว่างหัตถการ",
+      ]},
+    ],
+  },
+  anesthesia: {
+    label: "Anesthesia",
+    labelTh: "ทีมวิสัญญี",
+    color: "#00695C",
+    bg: "#E0F2F1",
+    contacts: [
+      "ในเวลาราชการ: Anes Staff in Telegram Group",
+      "นอกเวลาราชการ: Anes Resident hotline 091-065-6568",
+    ],
+    responsibilities: [
+      { step: "1st Notification (INR Code Activated)", items: [
+        "เตรียมความพร้อมเครื่องดมยาสลบ ยาและอุปกรณ์พิเศษ ภายใน 15 นาที",
+      ]},
+      { step: "2nd Notification (MT Confirmed)", items: [
+        "รับข้อมูลผู้ป่วยจาก Resident Neuro Med",
+        "ส่งข้อมูลให้ทีมวิสัญญีเตรียมพร้อม",
+        "เตรียมให้ยาระงับความรู้สึกภายใน 30 นาที",
+      ]},
+      { step: "At Cath-Lab", items: [
+        "Sign in / ให้ยาระงับความรู้สึก (GA) ที่ห้อง Cath-Lab",
+        "RN & PN เตรียม ventilator mobile, monitor EKG, BP, O₂ sat",
+        "ดูแลผู้ป่วยระหว่างหัตถการ",
+      ]},
+      { step: "MRI (กรณีใส่ท่อช่วยหายใจ)", items: [
+        "Set case กับ Anesthesia สำหรับ MRI",
+      ]},
+    ],
+  },
+  xray_resident: {
+    label: "X-ray Resident",
+    labelTh: "แพทย์ประจำบ้าน รังสีวิทยา",
+    color: "#E65100",
+    bg: "#FFF3E0",
+    responsibilities: [
+      { step: "INR Code", items: [
+        "โพสต์ประวัติผู้ป่วยใน LINE group (INR team + X-ray residents)",
+        "Set เคสเข้าระบบ HO",
+        "ดำเนินการ imaging ตาม modality ที่ INR Staff สั่ง",
+      ]},
+      { step: "MRI Stroke Protocol", items: [
+        "รับแจ้งจากแพทย์ Medicine → activate MRI stroke protocol",
+        "Notify MRI unit",
+        "Re-notify Neuro/Med Resident",
+        "ในเวลาราชการ: ติดต่อห้องอ่านฟิล์ม Station neuro",
+        "นอกเวลาราชการ: ติดต่อ 1st call Xray",
+      ]},
+      { step: "KPI", items: [
+        "Re-notify Neuro/Med Resident ภายใน 5-10 นาที หลังติดต่อหน่วย MRI",
+      ]},
+    ],
+  },
+  rad_tech: {
+    label: "Rad Tech",
+    labelTh: "นักรังสีเทคนิค",
+    color: "#BF360C",
+    bg: "#FBE9E7",
+    responsibilities: [
+      { step: "CT Imaging", items: [
+        "ดำเนินการถ่ายภาพ CT/CTA/CTP ตาม modality ที่ INR Staff สั่ง",
+        "ดูแลเทคนิคการถ่ายภาพให้ได้คุณภาพ",
+      ]},
+    ],
+  },
+  mri_tech: {
+    label: "MRI Rad Tech",
+    labelTh: "นักรังสีเทคนิค MRI",
+    color: "#4527A0",
+    bg: "#EDE7F6",
+    contacts: [
+      "ในเวลาราชการ/เอื้ออาทร: ห้อง MRI 63628, 63629",
+      "นอกเวลาเอื้ออาทร/วันอาทิตย์: technician emergency",
+    ],
+    responsibilities: [
+      { step: "MRI Stroke Protocol", items: [
+        "รับแจ้งจาก Resident Xray",
+        "เตรียมเครื่อง MRI สำหรับ stroke protocol",
+        "ดำเนินการ MRI: DWI/ADC, T2-FLAIR",
+        "กรณี INR Code: ทำ MRA เพิ่มทันที",
+      ]},
+    ],
+  },
+  er_nurse: {
+    label: "ER Nurse (Resus)",
+    labelTh: "พยาบาลห้อง Resus",
+    color: "#6A1B9A",
+    bg: "#F3E5F5",
+    responsibilities: [
+      { step: "Stroke Fast Track", items: [
+        "Activate Stroke Fast Track",
+        "แจ้ง Resident Neuro, Staff Neuro Med",
+      ]},
+      { step: "Preparation", items: [
+        "เปิดเส้น IV No.18",
+        "ถ้ามีแผนให้ IV rtPA → Notify Stroke Nurse (AE3)",
+      ]},
+      { step: "Monitor & Sedation", items: [
+        "ดูแลและ monitor ผู้ป่วยระหว่างรอ imaging (กรณีไม่มีข้อบ่งชี้ rtPA)",
+        "เตรียมยา sedation: midazolam, fentanyl, diazepam อย่างละ 1 amp",
+      ]},
+      { step: "Transport", items: [
+        "ส่งผู้ป่วยไป CT scan / MRI",
+      ]},
+    ],
+  },
+  stroke_nurse: {
+    label: "Stroke Nurse",
+    labelTh: "พยาบาล Stroke Unit (AE3)",
+    color: "#2E7D32",
+    bg: "#E8F5E9",
+    responsibilities: [
+      { step: "When Notified by ER Nurse", items: [
+        "เฉพาะกรณีที่มีแผนให้ IV rtPA",
+        "มาที่ห้อง Resus / CT / MRI",
+        "รับช่วงต่อจาก ER Nurse: monitor + sedation",
+        "เตรียมและให้ยา IV rtPA",
+      ]},
+      { step: "Transfer (INR)", items: [
+        "นำส่งผู้ป่วยไปห้อง Cardio Cath-Lab (CCU)",
+      ]},
+      { step: "MRI", items: [
+        "Stand by ที่ห้อง MRI",
+        "หาก mismatch: ให้ยา rtPA ที่ห้อง MRI ทันที หรือที่ Stroke Unit",
+      ]},
+      { step: "Post-Procedure", items: [
+        "นำส่งผู้ป่วยไป Stroke Unit",
+      ]},
+    ],
+  },
+  inr_nurse: {
+    label: "INR Nurse",
+    labelTh: "พยาบาลห้อง Angiogram / INR",
+    color: "#AD1457",
+    bg: "#FCE4EC",
+    responsibilities: [
+      { step: "After INR Code Activated (via LINE)", items: [
+        "เตรียมห้อง Cath-Lab สำหรับ MT",
+        "เตรียม set prep perineum ที่ห้อง Cath-Lab",
+        "เตรียมอุปกรณ์ INR (catheters, wires, stent retrievers)",
+      ]},
+      { step: "During Procedure", items: [
+        "Scrub/Circulate ระหว่างหัตถการ",
+        "ดูแลผู้ป่วยร่วมกับทีมวิสัญญี",
+        "บันทึกข้อมูลหัตถการ",
+      ]},
+    ],
+  },
+  inr_tech: {
+    label: "INR Tech",
+    labelTh: "นักรังสีเทคนิคห้อง Angiogram / INR",
+    color: "#4E342E",
+    bg: "#EFEBE9",
+    responsibilities: [
+      { step: "After INR Code Activated (via LINE)", items: [
+        "เตรียมเครื่อง angiogram (single-plane) ที่ Cath-Lab",
+        "ตั้งค่า protocol สำหรับ cerebral angiography",
+      ]},
+      { step: "During Procedure", items: [
+        "Operate เครื่อง angiogram ระหว่างหัตถการ",
+        "ถ่ายภาพ angiogram ตามที่ INR Staff สั่ง",
+        "จัดการ PACS / image storage",
+      ]},
+    ],
+  },
+};
+
+// ─── ICONS ───
+const PersonIcon = ({ color = "#78909C", size = 13 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ verticalAlign: "middle" }}>
+    <circle cx="12" cy="7" r="4" />
+    <path d="M12 13c-4.42 0-8 1.79-8 4v2h16v-2c0-2.21-3.58-4-8-4z" />
+  </svg>
+);
+
+const PhoneIcon = ({ color }) => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill={color}>
+    <path d="M6.62 10.79c1.44 2.83 3.76 5.15 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+  </svg>
+);
+
+const LineIcon = ({ color }) => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill={color}>
+    <path d="M12 2C6.48 2 2 5.58 2 10c0 2.24 1.12 4.25 2.88 5.68-.06.73-.32 2.63-.38 3.05-.07.54.2.54.43.4.18-.11 2.58-1.51 3.63-2.14.79.13 1.6.21 2.44.21 5.52 0 10-3.58 10-8S17.52 2 12 2z"/>
+  </svg>
+);
+
+const TelegramIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="#0088cc">
+    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.14.14 0 00-.07-.2c-.08-.06-.19-.04-.27-.02-.12.03-1.97 1.25-5.55 3.67-.53.36-1.01.54-1.43.53-.47-.01-1.37-.26-2.04-.48-.82-.27-1.47-.42-1.42-.88.03-.24.37-.49 1.02-.75 3.98-1.73 6.64-2.87 7.97-3.44 3.8-1.58 4.59-1.86 5.1-1.87.11 0 .37.03.54.17.14.12.18.28.2.47-.01.06.01.24 0 .38z"/>
+  </svg>
+);
+
+const LinkIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff">
+    <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7a5 5 0 000 10h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4a5 5 0 000-10z"/>
+  </svg>
+);
+
+// ─── SHARED COMPONENTS ───
+const RoleBadge = ({ roleKey, onClick, active, small }) => {
+  const role = ROLES[roleKey];
+  if (!role) return null;
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(roleKey); }}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        padding: small ? "2px 8px" : "3px 10px",
+        borderRadius: 20,
+        backgroundColor: active ? role.color : role.bg,
+        color: active ? "#fff" : role.color,
+        border: `1.5px solid ${role.color}`,
+        fontSize: small ? 11 : 12,
+        fontWeight: 600,
+        cursor: "pointer",
+        fontFamily: "inherit",
+        transition: "all 0.15s ease",
+        whiteSpace: "nowrap",
+        lineHeight: 1.3,
+      }}
+    >
+      <PersonIcon color={active ? "#fff" : role.color} size={12} />
+      {role.label}
+    </button>
+  );
+};
+
+const Arrow = ({ label }) => (
+  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", margin: "2px 0" }}>
+    <div style={{ width: 2, height: label ? 14 : 20, backgroundColor: "#78909C" }} />
+    {label && <div style={{ fontSize: 10, color: "#D4783C", fontWeight: 600, fontStyle: "italic", margin: "3px 0", textAlign: "center", maxWidth: 260 }}>{label}</div>}
+    {label && <div style={{ width: 2, height: 8, backgroundColor: "#78909C" }} />}
+    <div style={{ width: 0, height: 0, borderLeft: "5px solid transparent", borderRight: "5px solid transparent", borderTop: "7px solid #78909C" }} />
+  </div>
+);
+
+const LineBubble = ({ text }) => (
+  <div style={{
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 6,
+    backgroundColor: "#E8F5E9",
+    border: "1px solid #81C784",
+    borderRadius: 10,
+    padding: "5px 10px",
+    fontSize: 11,
+    color: "#2E7D32",
+    lineHeight: 1.5,
+    maxWidth: 220,
+  }}>
+    <span style={{ flexShrink: 0, marginTop: 1 }}><LineIcon color="#4CAF50" /></span>
+    <span>{text}</span>
+  </div>
+);
+
+const FlowBox = ({ color, bg, title, roleKey, roleKeys, details, borderW, rounded, tap, activeRole }) => (
+  <div style={{
+    backgroundColor: bg,
+    border: `${borderW || 2}px solid ${color}`,
+    borderRadius: rounded ? 22 : 8,
+    padding: "10px 16px",
+    textAlign: "center",
+    maxWidth: 340,
+    width: "100%",
+  }}>
+    <div style={{ fontWeight: 800, fontSize: 14, color, letterSpacing: 0.3 }}>{title}</div>
+    {roleKey && (
+      <div style={{ margin: "5px 0" }}>
+        <RoleBadge roleKey={roleKey} onClick={tap} active={activeRole === roleKey} />
+      </div>
+    )}
+    {roleKeys && (
+      <div style={{ margin: "5px 0", display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
+        {roleKeys.map((rk) => (
+          <RoleBadge key={rk} roleKey={rk} onClick={tap} active={activeRole === rk} small />
+        ))}
+      </div>
+    )}
+    {details && details.map((d, i) => (
+      <div key={i} style={{ fontSize: 12, color: "#37474F", lineHeight: 1.5 }}>{d}</div>
+    ))}
+  </div>
+);
+
+const SidePanel = ({ children, align }) => (
+  <div style={{
+    flex: "0 1 230px",
+    paddingTop: 4,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    alignItems: align === "left" ? "flex-end" : "flex-start",
+  }}>
+    {children}
+  </div>
+);
+
+const SideBox = ({ roleKey, items, dashed, title, color: c2, bg: b2, tap, activeRole }) => {
+  const r = roleKey ? ROLES[roleKey] : null;
+  const c = r ? r.color : c2 || "#546E7A";
+  const b = r ? r.bg : b2 || "#F5F5F5";
+  return (
+    <div style={{
+      backgroundColor: b,
+      border: `1.5px ${dashed ? "dashed" : "solid"} ${dashed ? c + "40" : c}`,
+      borderRadius: 8,
+      padding: "8px 12px",
+      textAlign: "left",
+      maxWidth: 200,
+    }}>
+      {roleKey ? (
+        <div style={{ margin: "0 0 4px" }}>
+          <RoleBadge roleKey={roleKey} onClick={tap} active={activeRole === roleKey} small />
+        </div>
+      ) : title ? (
+        <div style={{ fontWeight: 700, fontSize: 12, color: c, marginBottom: 4 }}>{title}</div>
+      ) : null}
+      <div style={{ fontSize: 11, lineHeight: 1.6 }}>
+        {items.map((item, i) => (
+          <div key={i}>
+            <span style={{ color: c, marginRight: 4 }}>▪</span>
+            <span style={{ color: "#37474F" }}>{item}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const MultiRoleBox = ({ roleKeys, items, tap, activeRole }) => {
+  const firstColor = ROLES[roleKeys[0]].color;
+  return (
+    <div style={{
+      backgroundColor: "#FAFAFA",
+      border: `1.5px solid ${firstColor}`,
+      borderRadius: 8,
+      padding: "8px 12px",
+      textAlign: "left",
+      maxWidth: 200,
+    }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginBottom: 5 }}>
+        {roleKeys.map((rk) => (
+          <RoleBadge key={rk} roleKey={rk} onClick={tap} active={activeRole === rk} small />
+        ))}
+      </div>
+      <div style={{ fontSize: 11, lineHeight: 1.6 }}>
+        {items.map((item, i) => (
+          <div key={i}>
+            <span style={{ color: firstColor, marginRight: 4 }}>▪</span>
+            <span style={{ color: "#37474F" }}>{item}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─── ROLE DETAIL PANEL ───
+const RolePanel = ({ roleKey, onClose }) => {
+  const role = ROLES[roleKey];
+  if (!role) return null;
+  return (
+    <div style={{
+      position: "fixed",
+      top: 0,
+      right: 0,
+      width: Math.min(420, typeof window !== "undefined" ? window.innerWidth * 0.88 : 400),
+      height: "100vh",
+      backgroundColor: "#fff",
+      boxShadow: "-4px 0 24px rgba(0,0,0,0.18)",
+      zIndex: 1000,
+      display: "flex",
+      flexDirection: "column",
+      animation: "slideIn 0.2s ease-out",
+    }}>
+      <div style={{
+        padding: "18px 20px 14px",
+        backgroundColor: role.bg,
+        borderBottom: `3px solid ${role.color}`,
+        flexShrink: 0,
+      }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: role.color }}>{role.label}</div>
+            <div style={{ fontSize: 13, color: "#546E7A", marginTop: 2 }}>{role.labelTh}</div>
+          </div>
+          <button onClick={onClose} style={{
+            width: 30,
+            height: 30,
+            borderRadius: "50%",
+            border: `1.5px solid ${role.color}`,
+            backgroundColor: "transparent",
+            color: role.color,
+            fontSize: 16,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontFamily: "inherit",
+            flexShrink: 0,
+          }}>✕</button>
+        </div>
+        {role.contacts && (
+          <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 3 }}>
+            {role.contacts.map((c, i) => (
+              <div key={i} style={{
+                fontSize: 12,
+                color: role.color,
+                fontWeight: 600,
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+              }}>
+                <PhoneIcon color={role.color} /> {c}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px 20px 24px" }}>
+        <div style={{
+          fontSize: 11,
+          fontWeight: 700,
+          color: "#90A4AE",
+          textTransform: "uppercase",
+          letterSpacing: 1.5,
+          marginBottom: 10,
+        }}>Responsibilities</div>
+        {role.responsibilities.map((section, i) => (
+          <div key={i} style={{ marginBottom: 14 }}>
+            <div style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: role.color,
+              padding: "3px 10px",
+              backgroundColor: role.bg,
+              borderRadius: 5,
+              display: "inline-block",
+              marginBottom: 6,
+              borderLeft: `3px solid ${role.color}`,
+            }}>{section.step}</div>
+            {section.items.map((item, j) => (
+              <div key={j} style={{
+                fontSize: 12,
+                color: "#37474F",
+                lineHeight: 1.7,
+                paddingLeft: 16,
+                position: "relative",
+              }}>
+                <span style={{ position: "absolute", left: 4, color: role.color, fontWeight: 700 }}>•</span>
+                {item}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════
+// INR CODE FLOW
+// ═══════════════════════════════════════
+const INRFlow = ({ tap, activeRole }) => (
+  <div style={{ maxWidth: 720, margin: "0 auto", padding: "20px 12px 48px" }}>
+    {/* SUSPECT LVO */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <SideBox title="VAN CHECKLIST:" items={["Vision Loss", "Aphasia", "Neglect"]} dashed color="#5B8A72" bg="#F5F5F5" tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#F9A825" bg="#FFF8E1" title="SUSPECT LVO" roleKey="neuro_resident" details={["Onset ≤ 24h  •  NIHSS ≥ 6"]} rounded tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel />
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* ACTIVATE INR */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <SideBox roleKey="er_nurse" items={["เปิดเส้น No.18", "Notify Stroke Nurse if plan IV rtPA"]} tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#C62828" bg="#FCE4EC" title="ACTIVATE INR Code" roleKey="neuro_resident" details={["1. Notify INR Staff", "2. Notify Anesthesia Staff/Resident", "3. Notify X-ray Resident"]} borderW={2.5} tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel>
+        <LineBubble text="INR Staff Activate INR team ใน LINE group" />
+        <LineBubble text="X-ray Resident โพสต์ประวัติผู้ป่วยใน LINE group" />
+        <LineBubble text="INR Staff แจ้ง Imaging Modality ใน LINE group" />
+      </SidePanel>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* IMAGING */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <MultiRoleBox roleKeys={["er_nurse", "stroke_nurse"]} items={["เตรียมยา sedation", "Monitor ผู้ป่วยระหว่างรอ scan"]} tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#E65100" bg="#FFF3E0" title="IMAGING" roleKey="rad_tech" details={["CT / CTA / CTP", "or MRI / MRA / MRP"]} tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel>
+        <LineBubble text="Neuro/Med Resident Notify INR Staff พร้อมส่งภาพทาง LINE" />
+      </SidePanel>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* DECISION */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left" />
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <div style={{
+          width: 140,
+          height: 140,
+          transform: "rotate(45deg)",
+          backgroundColor: "#FFF8E1",
+          border: "2.5px solid #E65100",
+          borderRadius: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}>
+          <div style={{ transform: "rotate(-45deg)", textAlign: "center", padding: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: 13, color: "#C62828" }}>DECISION</div>
+            <div style={{ margin: "3px 0" }}>
+              <RoleBadge roleKey="inr_staff" onClick={tap} active={activeRole === "inr_staff"} small />
+            </div>
+            <div style={{ fontSize: 10, fontStyle: "italic", color: "#78909C" }}>Review images</div>
+            <div style={{ fontWeight: 700, fontSize: 13, color: "#37474F" }}>Go on MT?</div>
+          </div>
+        </div>
+      </div>
+      <SidePanel>
+        <LineBubble text="INR Staff แจ้ง Neuro/Med Res + ทีม INR ทาง LINE: OFF หรือ Go MT" />
+      </SidePanel>
+    </div>
+
+    {/* Branches */}
+    <div style={{ display: "flex", gap: 30, marginTop: 10, justifyContent: "center" }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, maxWidth: 210 }}>
+        <div style={{ fontWeight: 700, fontSize: 12, color: "#C62828" }}>NO</div>
+        <Arrow />
+        <FlowBox color="#1565C0" bg="#E3F2FD" title="OFF INR Code" roleKey="neuro_resident" details={["Notify Anesthesia", "Admit Stroke Unit"]} tap={tap} activeRole={activeRole} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, maxWidth: 240 }}>
+        <div style={{ fontWeight: 700, fontSize: 12, color: "#2E7D32" }}>YES</div>
+        <Arrow />
+        <FlowBox color="#2E7D32" bg="#E8F5E9" title="SET CASE MT" roleKey="neuro_resident" details={["1. Set with Anesthesia", "2. Set in HO System"]} tap={tap} activeRole={activeRole} />
+        <Arrow />
+      </div>
+    </div>
+
+    {/* TRANSFER */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <FlowBox color="#E65100" bg="#FFF3E0" title="TRANSFER TO CARDIO CATH-LAB" roleKey="stroke_nurse" details={["CCU Angiogram Room", "Single-plane system"]} borderW={3} tap={tap} activeRole={activeRole} />
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* PROCEDURE */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <div style={{
+        backgroundColor: "#EDE7F6",
+        border: "3px solid #5E35B1",
+        borderRadius: 10,
+        padding: "12px 18px",
+        textAlign: "center",
+        maxWidth: 380,
+        width: "100%",
+      }}>
+        <div style={{ fontWeight: 800, fontSize: 15, color: "#5E35B1", letterSpacing: 0.3 }}>PROCEDURE AT CATH-LAB</div>
+        <div style={{ fontSize: 12, color: "#4527A0", marginTop: 2, marginBottom: 8 }}>Mechanical Thrombectomy</div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
+          {["inr_staff", "anesthesia", "inr_nurse", "inr_tech"].map((rk) => (
+            <RoleBadge key={rk} roleKey={rk} onClick={tap} active={activeRole === rk} small />
+          ))}
+        </div>
+      </div>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* POST */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <FlowBox color="#1565C0" bg="#E3F2FD" title="POST-PROCEDURE" roleKey="stroke_nurse" details={["Transfer to Stroke Unit"]} rounded tap={tap} activeRole={activeRole} />
+    </div>
+  </div>
+);
+
+// ═══════════════════════════════════════
+// MRI STROKE PROTOCOL FLOW
+// ═══════════════════════════════════════
+const MRIFlow = ({ tap, activeRole, onSwitchToINR }) => (
+  <div style={{ maxWidth: 720, margin: "0 auto", padding: "20px 12px 48px" }}>
+
+    {/* CT BRAIN + Criteria + Requirements */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <SideBox title="Criteria to MRI:" items={[
+          "1. Wake-up / Unknown onset stroke (≤ 4.5h from first seen abnormal)",
+          "2. Suspect BA occlusion, need further evaluation",
+          "3. Suspect Posterior circulation stroke: Vertigo + High BP/Headache, not improved after Dramamine IV 15 min, onset ≤ 4.5h",
+        ]} color="#F9A825" bg="#FFF8E1" tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#D32F2F" bg="#FFCDD2" title="CT BRAIN NON-CONTRAST" roleKey="neuro_resident" borderW={2.5} tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel>
+        <SideBox items={[
+          "No intracranial hemorrhage",
+          "No large area of infarction",
+          "No other conditions explaining patient's condition",
+        ]} color="#2E7D32" bg="#E8F5E9" tap={tap} activeRole={activeRole} />
+      </SidePanel>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* ER (Resus) + ACTIVATE MRI + If on ETT */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <SideBox roleKey="er_nurse" items={["Notify Stroke Nurse if plan IV rtPA"]} tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#4527A0" bg="#EDE7F6" title="ACTIVATE MRI STROKE PROTOCOL" roleKey="neuro_resident" details={["1. Notify X-ray Resident", "2. If SUSPECT LVO → ACTIVATE INR Code"]} borderW={2.5} tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel>
+        <div style={{
+          backgroundColor: "#FFF3E0",
+          border: "1.5px solid #E65100",
+          borderRadius: 8,
+          padding: "8px 12px",
+          maxWidth: 200,
+        }}>
+          <div style={{ fontWeight: 700, fontSize: 12, color: "#E65100", marginBottom: 4 }}>If on ETT:</div>
+          <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.6 }}>
+            <span style={{ color: "#E65100", marginRight: 4 }}>▪</span>Set with Anesthesia
+          </div>
+        </div>
+      </SidePanel>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* COORDINATE MRI */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <FlowBox color="#E65100" bg="#FFF3E0" title="COORDINATE MRI" roleKey="xray_resident" details={["1. Notify MRI", "2. Re-notify Neuro/Med Resident"]} tap={tap} activeRole={activeRole} />
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* ASSESS + Stroke Nurse */}
+    <div style={{ display: "flex", gap: 14, justifyContent: "center", alignItems: "flex-start" }}>
+      <SidePanel align="left">
+        <MultiRoleBox roleKeys={["er_nurse", "stroke_nurse"]} items={["เตรียมยา sedation", "Monitor ผู้ป่วยระหว่างรอ scan"]} tap={tap} activeRole={activeRole} />
+      </SidePanel>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "0 1 320px" }}>
+        <FlowBox color="#C62828" bg="#FFEBEE" title="ASSESS MRI CONTRAINDICATION" roleKey="neuro_resident" details={["Checklist evaluation"]} tap={tap} activeRole={activeRole} />
+      </div>
+      <SidePanel />
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* AT MRI */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <FlowBox color="#4527A0" bg="#EDE7F6" title="AT MRI" roleKeys={["mri_tech", "xray_resident", "neuro_resident", "stroke_nurse"]} borderW={2.5} tap={tap} activeRole={activeRole} />
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* IMAGING (MRI scan) */}
+    <div style={{ display: "flex", justifyContent: "center" }}>
+      <div style={{
+        backgroundColor: "#EDE7F6",
+        border: "3px solid #4527A0",
+        borderRadius: 10,
+        padding: "12px 18px",
+        textAlign: "center",
+        maxWidth: 340,
+        width: "100%",
+      }}>
+        <div style={{ fontWeight: 800, fontSize: 15, color: "#4527A0", letterSpacing: 0.3 }}>IMAGING</div>
+        <div style={{ margin: "5px 0" }}>
+          <RoleBadge roleKey="mri_tech" onClick={tap} active={activeRole === "mri_tech"} small />
+        </div>
+        <div style={{ fontSize: 13, color: "#311B92", marginTop: 2 }}>DWI/ADC, T2-FLAIR</div>
+        <div style={{ fontSize: 12, color: "#4527A0", marginTop: 2 }}>MRA if INR CODE</div>
+      </div>
+    </div>
+    <div style={{ display: "flex", justifyContent: "center" }}><Arrow /></div>
+
+    {/* 3-WAY DECISION */}
+    <div style={{ display: "flex", gap: 14, marginTop: 6, justifyContent: "center" }}>
+      {/* Mismatch → rtPA */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, maxWidth: 210 }}>
+        <div style={{ fontWeight: 700, fontSize: 11, color: "#2E7D32", marginBottom: 3 }}>MISMATCH</div>
+        <Arrow />
+        <div style={{
+          backgroundColor: "#E8F5E9",
+          border: "2px solid #2E7D32",
+          borderRadius: 8,
+          padding: "10px 14px",
+          textAlign: "center",
+          width: "100%",
+        }}>
+          <div style={{ fontWeight: 800, fontSize: 13, color: "#2E7D32" }}>IV rtPA</div>
+          <div style={{ margin: "4px 0" }}>
+            <RoleBadge roleKey="stroke_nurse" onClick={tap} active={activeRole === "stroke_nurse"} small />
+          </div>
+          <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.5 }}>at MRI / Stroke Unit</div>
+        </div>
+      </div>
+
+      {/* INR Code */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, maxWidth: 210 }}>
+        <div style={{ fontWeight: 700, fontSize: 11, color: "#1565C0", marginBottom: 3 }}>INR CODE</div>
+        <Arrow />
+        <div style={{
+          backgroundColor: "#E3F2FD",
+          border: "2px solid #1565C0",
+          borderRadius: 8,
+          padding: "10px 14px",
+          textAlign: "center",
+          width: "100%",
+        }}>
+          <div style={{ fontWeight: 800, fontSize: 13, color: "#1565C0" }}>INR Code Flow</div>
+          <div style={{ marginTop: 8 }}>
+            <button onClick={onSwitchToINR} style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "4px 10px",
+              borderRadius: 14,
+              backgroundColor: "#1565C0",
+              color: "#fff",
+              border: "none",
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}>
+              <LinkIcon /> Go to INR Code Flow →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Other */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, maxWidth: 180 }}>
+        <div style={{ fontWeight: 700, fontSize: 11, color: "#78909C", marginBottom: 3 }}>OTHER</div>
+        <Arrow />
+        <div style={{
+          backgroundColor: "#F5F5F5",
+          border: "2px solid #BDBDBD",
+          borderRadius: 8,
+          padding: "10px 14px",
+          textAlign: "center",
+          width: "100%",
+        }}>
+          <div style={{ fontWeight: 800, fontSize: 13, color: "#616161" }}>Further Evaluation</div>
+          <div style={{ fontSize: 11, color: "#78909C", marginTop: 2 }}>and Management</div>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+// ═══════════════════════════════════════
+// MAIN APP
+// ═══════════════════════════════════════
+function App() {
+  const [activeRole, setActiveRole] = React.useState(null);
+  const [activeFlow, setActiveFlow] = React.useState("inr");
+  const tap = (k) => setActiveRole(k === activeRole ? null : k);
+
+  const flows = [
+    { id: "inr", label: "INR Code", sub: "Out-of-Office Hours", color: "#D4783C", icon: "🫀" },
+    { id: "mri", label: "MRI Stroke", sub: "Protocol", color: "#4527A0", icon: "🧲" },
+  ];
+
+  const roleKeys = activeFlow === "inr"
+    ? ["neuro_resident", "inr_staff", "anesthesia", "xray_resident", "rad_tech", "er_nurse", "stroke_nurse", "inr_nurse", "inr_tech"]
+    : ["neuro_resident", "xray_resident", "mri_tech", "stroke_nurse", "er_nurse", "inr_staff", "anesthesia"];
+
+  return (
+    <div style={{ minHeight: "100vh", backgroundColor: "#F7F8FA", fontFamily: "Tahoma, 'Segoe UI', sans-serif" }}>
+      <style>{`
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        * { box-sizing: border-box; }
+      `}</style>
+
+      {activeRole && (
+        <div onClick={() => setActiveRole(null)} style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(0,0,0,0.25)",
+          zIndex: 999,
+        }} />
+      )}
+      {activeRole && <RolePanel roleKey={activeRole} onClose={() => setActiveRole(null)} />}
+
+      {/* HEADER */}
+      <div style={{ backgroundColor: "#1E2A3A", padding: "14px 20px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 10, color: "#78909C", fontWeight: 600, letterSpacing: 2, textTransform: "uppercase" }}>
+              Srinagarind Hospital — Neurology
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#fff", marginTop: 1 }}>Stroke Protocol Hub</div>
+          </div>
+          <div style={{
+            backgroundColor: "rgba(198,40,40,0.12)",
+            border: "1.5px solid #C62828",
+            borderRadius: 8,
+            padding: "6px 14px",
+            textAlign: "center",
+          }}>
+            <div style={{ fontSize: 10, color: "#EF9A9A", fontWeight: 600 }}>TEMPORARY</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "#EF5350" }}>Pending new biplane</div>
+          </div>
+        </div>
+
+        {/* Flow Tabs */}
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          {flows.map((f) => (
+            <button key={f.id} onClick={() => setActiveFlow(f.id)} style={{
+              flex: 1,
+              padding: "10px 12px",
+              borderRadius: 8,
+              border: activeFlow === f.id ? `2px solid ${f.color}` : "2px solid transparent",
+              backgroundColor: activeFlow === f.id ? `${f.color}18` : "rgba(255,255,255,0.06)",
+              cursor: "pointer",
+              fontFamily: "inherit",
+              textAlign: "left",
+              transition: "all 0.15s",
+            }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: activeFlow === f.id ? f.color : "#90A4AE" }}>
+                {f.icon} {f.label}
+              </div>
+              <div style={{ fontSize: 11, color: activeFlow === f.id ? f.color : "#607D8B", opacity: 0.85 }}>{f.sub}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* SUBTITLE BAR */}
+      {activeFlow === "inr" && (
+        <div style={{ backgroundColor: "#E65100", padding: "5px 16px", textAlign: "center" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>
+            Mon–Fri 16:30–00:00 · Cardiology Cath-Lab (CCU) · Single-Plane
+          </span>
+        </div>
+      )}
+      {activeFlow === "mri" && (
+        <div style={{ backgroundColor: "#4527A0", padding: "5px 16px", textAlign: "center" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>
+            24-Hour Service · DWI/ADC + T2-FLAIR
+          </span>
+        </div>
+      )}
+
+      {/* ROLE LEGEND */}
+      <div style={{
+        padding: "8px 20px",
+        backgroundColor: "#fff",
+        borderBottom: "1px solid #E0E0E0",
+        display: "flex",
+        gap: 5,
+        flexWrap: "wrap",
+        alignItems: "center",
+      }}>
+        <span style={{ fontSize: 10, color: "#90A4AE", fontWeight: 600, marginRight: 2 }}>TAP ROLE:</span>
+        {roleKeys.map((k) => (
+          <RoleBadge key={k} roleKey={k} onClick={tap} active={activeRole === k} small />
+        ))}
+      </div>
+
+      {/* FLOW CONTENT */}
+      {activeFlow === "inr" && <INRFlow tap={tap} activeRole={activeRole} />}
+      {activeFlow === "mri" && <MRIFlow tap={tap} activeRole={activeRole} onSwitchToINR={() => setActiveFlow("inr")} />}
+
+      {/* SHARED FOOTER */}
+      <div style={{ maxWidth: 720, margin: "0 auto", padding: "0 12px 40px" }}>
+        <div style={{
+          padding: "14px 18px",
+          backgroundColor: "#FAF6F0",
+          border: "1px solid #D4783C",
+          borderRadius: 10,
+          marginBottom: 14,
+        }}>
+          <div style={{ fontWeight: 800, fontSize: 13, color: "#D4783C", marginBottom: 10 }}>
+            Platforms for Communication
+          </div>
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 170 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4 }}>
+                <LineIcon color="#4CAF50" />
+                <span style={{ fontWeight: 700, fontSize: 12, color: "#2E7D32" }}>LINE Group</span>
+              </div>
+              <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.7 }}>
+                INR Team + X-ray Residents<br/>ใช้สำหรับ coordination ทุกเคส
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 170 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4 }}>
+                <TelegramIcon />
+                <span style={{ fontWeight: 700, fontSize: 12, color: "#0088cc" }}>Telegram Group</span>
+              </div>
+              <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.7 }}>
+                Neuro/Med Resident + ER Nurse + Stroke Nurse<br/>ใช้สำหรับ coordination การสื่อสารทุกเคส
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Contacts */}
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <div style={{
+            flex: 1,
+            minWidth: 160,
+            padding: "12px 16px",
+            backgroundColor: "#E3F2FD",
+            borderRadius: 8,
+            border: "1px solid #1565C0",
+          }}>
+            <div style={{ fontWeight: 700, fontSize: 11, color: "#1565C0", marginBottom: 4 }}>INR STAFF</div>
+            <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.8 }}>
+              อ.นพ.วรานนท์ 081-920-4450<br/>
+              อ.นพ.ภูมิธรรม 089-710-8405<br/>
+              อ.นพ.พิพัฒน์ 086-876-9921
+            </div>
+          </div>
+          <div style={{
+            flex: 1,
+            minWidth: 160,
+            padding: "12px 16px",
+            backgroundColor: "#E0F2F1",
+            borderRadius: 8,
+            border: "1px solid #00695C",
+          }}>
+            <div style={{ fontWeight: 700, fontSize: 11, color: "#00695C", marginBottom: 4 }}>ANESTHESIA</div>
+            <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.8 }}>
+              ในเวลาราชการ:<br/>Anes Staff in Telegram Group<br/>
+              นอกเวลาราชการ:<br/>Anes Resident 091-065-6568
+            </div>
+          </div>
+          <div style={{
+            flex: 1,
+            minWidth: 160,
+            padding: "12px 16px",
+            backgroundColor: "#EDE7F6",
+            borderRadius: 8,
+            border: "1px solid #4527A0",
+          }}>
+            <div style={{ fontWeight: 700, fontSize: 11, color: "#4527A0", marginBottom: 4 }}>MRI UNIT</div>
+            <div style={{ fontSize: 11, color: "#37474F", lineHeight: 1.8 }}>
+              ในเวลา: 63628, 63629<br/>
+              นอกเวลา: technician emergency
+            </div>
+          </div>
+        </div>
+
+        <div style={{ textAlign: "center", marginTop: 16, fontSize: 10, color: "#9E9E9E", lineHeight: 1.6 }}>
+          TEMPORARY PROTOCOL · Srinagarind Hospital · Department of Neurology · Faculty of Medicine, Khon Kaen University · April 2026
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+</script>
+</body>
+</html>
